@@ -17,7 +17,13 @@ async function main(): Promise<void> {
     // dotenv not available in production, that's fine
   }
 
-  const env = envSchema.parse(process.env);
+  const result = envSchema.safeParse(process.env);
+  if (!result.success) {
+    console.error('Missing env vars. Available keys:', Object.keys(process.env).filter(k => k.includes('TELEGRAM') || k.includes('BOT')));
+    throw new Error(`Env validation failed: ${result.error.message}`);
+  }
+
+  const env = result.data;
   const bot = createBot(env.TELEGRAM_BOT_TOKEN);
 
   // Graceful shutdown
