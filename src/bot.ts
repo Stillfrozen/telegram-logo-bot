@@ -11,7 +11,7 @@ import {
   HttpError,
 } from 'grammy';
 import { searchLogos, downloadImage } from './logo-search.js';
-import { generateIcons, type FlagType } from './image-processor.js';
+import { generateIcon, type FlagType } from './image-processor.js';
 
 type UserState =
   | { step: 'idle' }
@@ -125,17 +125,14 @@ export function createBot(token: string): Bot {
       await ctx.reply('⏳ Генерирую иконки...');
 
       try {
-        const icons = await generateIcons(state.logoBuffer, flagType);
+        const icon = await generateIcon(state.logoBuffer, flagType);
 
-        // Send all 3 sizes as documents
-        for (const icon of icons) {
-          await ctx.replyWithDocument(
-            new InputFile(icon.buffer, `${state.companyName}_${icon.size}x${icon.size}.png`),
-            {
-              caption: `${icon.size}x${icon.size}`,
-            },
-          );
-        }
+        await ctx.replyWithDocument(
+          new InputFile(icon, `${state.companyName}_144x144.png`),
+          {
+            caption: '144x144',
+          },
+        );
 
         await ctx.reply(
           '✅ Готово! Отправь название другой компании для новой иконки.',

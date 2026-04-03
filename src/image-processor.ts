@@ -1,6 +1,9 @@
 /**
- * Image processor: circular crop, flag badge overlay, multi-size export.
+ * Image processor: circular crop, flag badge overlay.
  * Uses sharp for high-quality image processing with anti-aliased circles.
+ *
+ * Output: single 144x144 icon.
+ * Flag badge: 54x54 circle, 4px internal white border, bottom-right corner (0px offset).
  */
 import sharp from 'sharp';
 import { readFile } from 'fs/promises';
@@ -12,18 +15,9 @@ const FLAGS_DIR = path.join(__dirname, 'flags');
 
 export type FlagType = 'ru' | 'kz' | 'none';
 
-interface IconSizeConfig {
-  size: number;
-  badgeDiameter: number;
-  badgeBorder: number;
-}
-
-// Size configurations for each output
-const SIZE_CONFIGS: IconSizeConfig[] = [
-  { size: 128, badgeDiameter: 24, badgeBorder: 2 },
-  { size: 64, badgeDiameter: 12, badgeBorder: 1 },
-  { size: 32, badgeDiameter: 6, badgeBorder: 1 },
-];
+const ICON_SIZE = 144;
+const BADGE_SIZE = 54; // total badge diameter including border
+const BADGE_BORDER = 4; // internal white border
 
 /**
  * Create a circular SVG mask for a given size.
@@ -65,22 +59,22 @@ async function circularCrop(
 }
 
 /**
- * Create the flag badge: circular flag with white border.
+ * Create the flag badge: circular flag with internal white border.
+ * Total size = BADGE_SIZE (54px), flag image fills the inner area
+ * after subtracting border on each side.
  */
 async function createFlagBadge(
   flagBuffer: Buffer,
-  diameter: number,
-  border: number,
 ): Promise<Buffer> {
-  const totalSize = diameter + border * 2;
+  const innerDiameter = BADGE_SIZE - BADGE_BORDER * 2; // 46px flag area
 
-  // Create circular flag
-  const circularFlag = await circularCrop(flagBuffer, diameter);
+  // Create circular flag at inner size
+  const circularFlag = await circularCrop(flagBuffer, innerDiameter);
 
-  // Create white circle background (the border)
+  // Create white circle background (the full badge with border)
   const whiteBorderSvg = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalSize}" height="${totalSize}">
-      <circle cx="${totalSize / 2}" cy="${totalSize / 2}" r="${totalSize / 2}" fill="white"/>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${BADGE_SIZE}" height="${BADGE_SIZE}">
+      <circle cx="${BADGE_SIZE / 2}" cy="${BADGE_SIZE / 2}" r="${BADGE_SIZE / 2}" fill="white"/>
     </svg>`,
   );
 
@@ -91,8 +85,8 @@ async function createFlagBadge(
     .composite([
       {
         input: circularFlag,
-        left: border,
-        top: border,
+        left: BADGE_BORDER,
+        top: BADGE_BORDER,
       },
     ])
     .png()
@@ -108,50 +102,34 @@ async function loadFlag(flagType: 'ru' | 'kz'): Promise<Buffer> {
 }
 
 /**
- * Generate icons in 3 sizes (32, 64, 128) with optional flag badge.
- * Returns an array of { size, buffer } sorted largest to smallest.
+ * Generate a single 144x144 circular icon with optional flag badge.
  */
-export async function generateIcons(
+export async function generateIcon(
   logoBuffer: Buffer,
   flagType: FlagType,
-): Promise<Array<{ size: number; buffer: Buffer }>> {
-  let flagBuffer: Buffer | null = null;
+): Promise<Buffer> {
+  // Create circular logo
+  let icon = await circularCrop(logoBuffer, ICON_SIZE);
+
+  // Add flag badge if needed
   if (flagType !== 'none') {
-    flagBuffer = await loadFlag(flagType);
+    const flagBuffer = await loadFlag(flagType);
+    const badge = await createFlagBadge(flagBuffer);
+
+    const badgeLeft = ICON_SIZE - BADGE_SIZE; // 144 - 54 = 90
+    const badgeTop = ICON_SIZE - BADGE_SIZE;
+
+    icon = await sharp(icon)
+      .composite([
+        {
+          input: badge,
+          left: badgeLeft,
+          top: badgeTop,
+        },
+      ])
+      .png()
+      .toBuffer();
   }
 
-  const results: Array<{ size: number; buffer: Buffer }> = [];
-
-  for (const config of SIZE_CONFIGS) {
-    // Create circular logo at this size
-    let icon = await circularCrop(logoBuffer, config.size);
-
-    // Add flag badge if needed
-    if (flagBuffer) {
-      const badge = await createFlagBadge(
-        flagBuffer,
-        config.badgeDiameter,
-        config.badgeBorder,
-      );
-
-      const badgeTotalSize = config.badgeDiameter + config.badgeBorder * 2;
-      const badgeLeft = config.size - badgeTotalSize;
-      const badgeTop = config.size - badgeTotalSize;
-
-      icon = await sharp(icon)
-        .composite([
-          {
-            input: badge,
-            left: badgeLeft,
-            top: badgeTop,
-          },
-        ])
-        .png()
-        .toBuffer();
-    }
-
-    results.push({ size: config.size, buffer: icon });
-  }
-
-  return results;
+  return icon;
 }
