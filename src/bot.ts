@@ -141,12 +141,12 @@ export function createBot(token: string): Bot {
           '✅ Готово! Отправь название другой компании для новой иконки.',
         );
       } catch (error) {
-        console.error(
-          'Icon generation failed:',
-          error instanceof Error ? error.message : 'Unknown error',
-        );
+        const errMsg = error instanceof Error ? error.message : 'Unknown error';
+        const errStack = error instanceof Error ? error.stack : '';
+        console.error('Icon generation failed:', errMsg);
+        console.error('Stack:', errStack);
         await ctx.reply(
-          '❌ Ошибка при генерации иконки. Попробуй другой логотип.',
+          `❌ Ошибка при генерации иконки: ${errMsg}\nПопробуй другой логотип.`,
         );
       }
 
